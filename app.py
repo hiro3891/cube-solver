@@ -1,4 +1,5 @@
 """3Dキューブパズル解法ビューア(Web版)。  python app.py で起動。"""
+import json
 import os
 import secrets
 import tempfile
@@ -79,18 +80,92 @@ def do_solve(s, state):
     return state, moves
 
 
+
+# ---------------------------------------------------------------- SEO/AEO(FAQ・構造化データ)
+# FAQ は表示と FAQPage 構造化データで共用し、内容を一致させる
+FAQ = [
+    ("3×3キューブの解き方を計算してくれる無料ツールはありますか？",
+     "このサイトがそのツールです。手元のキューブ（いわゆるルービックキューブ型の3×3キューブ）の色を入力すると、そろえる手順を計算して1手ずつ3D表示で再生できます。登録不要で、ブラウザだけで使えます。"),
+    ("色を入力するだけで、そろえ方が分かりますか？",
+     "はい。「手元のキューブ入力」で展開図に54マスの色を写して「解き方を計算」を押すと、手順が表示されます。各手には「右の列を上へ回す」のような日本語の説明が付くので、回転記号が読めなくても実物のキューブを同じように回せます。"),
+    ("何手くらいでそろえられますか？",
+     "二段階アルゴリズムで計算しており、ランダムに崩れた状態でもおおむね21手前後でそろう手順が得られます。手順は1手ずつ進めたり戻したり、自動再生したりできます。"),
+    ("登録やインストールは必要ですか？",
+     "不要です。アカウント登録なしで、スマホ・PCのブラウザからそのまま使えます。無料版では解法計算は1日3回までで、回数無制限・動画保存・自由配色はプレミアム版の機能です。"),
+    ("スマホでも使えますか？",
+     "はい。スマホのブラウザで動作し、マスをはじくドラッグ操作で列を回したり、視点を回したりできます。真ん中の列・段・面（M・E・S）もドラッグやキーで回せます。"),
+    ("入力したのに解けない、エラーが出るのはなぜですか？",
+     "色の写し間違いが一番多い原因です。各色が9マスずつになっているか、裏側の面を含めて確認してください。キューブを分解して組み直した場合など、物理的に解けない配置になっている場合もエラーになります。"),
+    ("解法を動画で保存できますか？",
+     "プレミアム版では、解法の再生をMP4動画として保存できます。自分の解法をSNSに投稿したり、後で見返したりするのに使えます。"),
+    ("初心者でも使えますか？キューブのそろえ方の考え方も知りたいです。",
+     "初心者向けに、層ごとにそろえる考え方を解説した「初心者ガイド」と、U・R・Fなどの「回転記号の読み方」ページを用意しています。まず解法ビューアで自分のキューブの手順を見て流れを体感するのがおすすめです。"),
+]
+
+def _json_ld(data):
+    return json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+
+def index_json_ld():
+    url = SITE_URL + "/" if SITE_URL else "/"
+    app_ld = {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": SITE_NAME,
+        "url": url,
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Web browser",
+        "inLanguage": "ja",
+        "description": "手元の3x3キューブの色を入力すると、そろえる手順を計算して1手ずつ3D表示で再生できる無料ツール。登録不要。",
+        "offers": {"@type": "Offer", "price": "0", "priceCurrency": "JPY"},
+    }
+    if SITE_URL:
+        app_ld["image"] = SITE_URL + "/static/ogp.png"
+    faq_ld = {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+            {"@type": "Question", "name": q,
+             "acceptedAnswer": {"@type": "Answer", "text": a}}
+            for q, a in FAQ
+        ],
+    }
+    return [_json_ld(app_ld), _json_ld(faq_ld)]
+
+def page_json_ld(page, title, description):
+    url = f"{SITE_URL}/{page}" if SITE_URL else f"/{page}"
+    home = SITE_URL + "/" if SITE_URL else "/"
+    page_ld = {
+        "@context": "https://schema.org",
+        "@type": "WebPage",
+        "name": f"{title} | {SITE_NAME}",
+        "url": url,
+        "description": description,
+        "inLanguage": "ja",
+        "isPartOf": {"@type": "WebSite", "name": SITE_NAME, "url": home},
+    }
+    crumbs_ld = {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": SITE_NAME, "item": home},
+            {"@type": "ListItem", "position": 2, "name": title, "item": url},
+        ],
+    }
+    return [_json_ld(page_ld), _json_ld(crumbs_ld)]
+
 # ---------------------------------------------------------------- ルート
 @app.get("/")
 def index():
     return render_template("index.html", speeds=list(render.SPEEDS),
-                           face_ja=cube.FACE_JA, is_premium=load()["is_premium"])
+                           face_ja=cube.FACE_JA, is_premium=load()["is_premium"],
+                           faq=FAQ, json_ld=index_json_ld())
 
 
 
 PAGES = {
-    "guide": ("使い方", "手元のキューブを入力して解き方を計算し、1手ずつ再生する方法を説明します。"),
-    "beginner": ("初心者向け解法ガイド", "3x3キューブをそろえる考え方、記号の読み方、つまずきやすいポイントを解説します。"),
-    "notation": ("回転記号の読み方", "U・R・F・D・L・Bとプライム、2の意味を図解感覚で説明します。"),
+    "guide": ("使い方｜キューブの色を入力して解き方を計算する方法", "手元の3x3キューブの色を入力して解き方を計算し、1手ずつ3D表示で再生する方法を説明します。登録不要・無料。"),
+    "beginner": ("初心者向け解法ガイド｜3x3キューブのそろえ方", "3x3キューブをそろえる考え方（層ごとの手順）、つまずきやすいポイントを初心者向けに解説します。"),
+    "notation": ("回転記号の読み方｜U・R・F・D・L・Bの意味", "キューブの手順で使う回転記号U・R・F・D・L・Bと、プライム・2の意味を説明します。"),
     "about": ("運営者情報", "このサイトの運営者と目的について。"),
     "privacy": ("プライバシーポリシー", "Cookie、広告、アフィリエイトに関する取り扱いについて。"),
     "contact": ("お問い合わせ", "不具合報告やご意見の送り先について。"),
@@ -102,7 +177,8 @@ def static_page(page):
     if page not in PAGES:
         return ("見つかりません", 404)
     title, desc = PAGES[page]
-    return render_template("page.html", page=page, title=title, description=desc)
+    return render_template("page.html", page=page, title=title, description=desc,
+                           json_ld=page_json_ld(page, title, desc))
 
 @app.post("/premium/unlock")
 def premium_unlock():
@@ -131,7 +207,9 @@ def robots_txt():
 @app.get("/sitemap.xml")
 def sitemap_xml():
     paths = ["/"] + [f"/{p}" for p in PAGES]
-    urls = "".join(f"<url><loc>{SITE_URL}{p}</loc></url>" for p in paths)
+    lastmod = date.today().isoformat()
+    urls = "".join(f"<url><loc>{SITE_URL}{p}</loc><lastmod>{lastmod}</lastmod></url>"
+                   for p in paths)
     return Response('<?xml version="1.0" encoding="UTF-8"?>'
                     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
                     + urls + "</urlset>", mimetype="application/xml")
