@@ -39,3 +39,6 @@ dialog { background: #242833; color: #ebebf0; border: 1px solid #555; border-rad
 .buy { display: inline-block; background: #2b7f40; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; }
 .ok { color: #7ee2a0; }
 input[name=key] { font: inherit; padding: 8px; border-radius: 6px; border: 1px solid #555; background: #181a20; color: #fff; }
+.faq { max-width: 760px; margin: 0 auto; line-height: 1.8; padding: 0 16px 8px; }
+.faq h2 { color: #ffe15a; }
+.faq h3 { color: #ffe15a; margin-top: 24px; font-size: 16px; }
