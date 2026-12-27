@@ -1,6 +1,4 @@
 """3Dキューブパズル解法ビューア(Web版)。  python app.py で起動。"""
-import base64
-import io
 import os
 import secrets
 import tempfile
@@ -21,11 +19,8 @@ render.font.cache_clear()
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
-SIZE = (960, 540)
-ANIM_FRAMES = int(os.environ.get("ANIM_FRAMES", "4"))      # 1手の途中の絵の枚数
 FREEMIUM = os.environ.get("FREEMIUM") == "1"               # 1 にすると無料版の制限が有効
 FREE_SOLVES_PER_DAY = 3
-HISTORY_LIMIT = 200                                        # Cookie の容量(約4KB)に収める
 
 
 # ---------------------------------------------------------------- 収益化設定(環境変数)
@@ -60,215 +55,35 @@ class UserError(Exception):
     pass
 
 
-def defaults():
-    return dict(scheme=dict(render.SCHEMES["世界配色"]), state=cube.SOLVED, start=cube.SOLVED,
-                moves=[], index=0, history=[], view=list(render.MAIN_VIEW), speed="ふつう",
-                key_mode="view", show_guide=True, is_premium=False)
-
-
 def load():
-    for k, v in defaults().items():
-        session.setdefault(k, v)
+    session.setdefault("is_premium", False)
     return session
 
 
-# ---------------------------------------------------------------- 描画
-def faces(s):
-    """入力の記号 -> 固定の面"""
-    if s["key_mode"] == "view":
-        return render.screen_faces(tuple(s["view"]))
-    return {f: f for f in cube.FACES}
-
-
-# 固定の面 -> その面と同じ向きのスライス(向きが逆の面は反転フラグ付き)
-_SLICE_OF_FACE = {"L": ("M", False), "R": ("M", True),
-                  "D": ("E", False), "U": ("E", True),
-                  "F": ("S", False), "B": ("S", True)}
-# 画面上のスライスキー -> 基準にする画面の面(M は左、E は下、S は正面と同じ向き)
-_SLICE_BASE = {"M": "L", "E": "D", "S": "F"}
-
-
-def _flip_suffix(suffix):
-    return {"": "'", "'": "", "2": "2"}[suffix]
-
-
-def slice_move(s, letter, suffix):
-    """画面基準のスライスキー(m/e/s)を、固定の面基準の手に直す。"""
-    base, flip = _SLICE_OF_FACE[faces(s)[_SLICE_BASE[letter]]]
-    return base + (_flip_suffix(suffix) if flip else suffix)
-
-
-def shown(s, move):
-    if move[0] in cube.SLICE_AXES:
-        for letter in _SLICE_BASE:
-            for suffix in ("", "'", "2"):
-                if slice_move(s, letter, suffix) == move:
-                    return letter + suffix
-    return next(k for k, v in faces(s).items() if v == move[0]) + move[1:]
-
-
-def jpeg(s, move=None, t=0.0):
-    moves, index = s["moves"], s["index"]
-    if move is None and index < len(moves):
-        move = moves[index]
-    if moves and index < len(moves):
-        m = moves[index]
-        title, sub, note = m, render.how(m), f"{index + 1} / {len(moves)} 手"
-    elif moves:
-        title, sub, note = "完成!", "", f"全{len(moves)}手"
-    else:
-        last = s["history"][-1][1] if s["history"] else ""
-        title = last or "CUBE"
-        sub = render.how(last) if last else ("そろっています" if s["state"] == cube.SOLVED else "")
-        note = "手動操作"
-    guide = {v: k for k, v in faces(s).items()} if s["show_guide"] else None
-    img = render.draw_frame(s["state"], s["scheme"], move=move, t=t, title=title, subtitle=sub,
-                            note=note, moves=moves, index=index, view=tuple(s["view"]),
-                            size=SIZE, ss=1, guide=guide)
-    buf = io.BytesIO()
-    img.quantize(colors=256).save(buf, "PNG", optimize=True)
-    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
-
-
-def turn_frames(s, move):
-    return [jpeg(s, move, render.ease(i / (ANIM_FRAMES + 1))) for i in range(1, ANIM_FRAMES + 1)]
-
-
-# ---------------------------------------------------------------- 操作
-def set_state(s, state):
-    s.update(state=state, start=state, moves=[], index=0, history=[])
-
-
-def manual(s, move, label=None):
-    if move not in cube.MANUAL_MOVES:
-        raise UserError("不明な操作です")
-    cleared = bool(s["moves"])
-    s.update(moves=[], index=0)
-    frames = turn_frames(s, move)
-    s["history"] = (s["history"] + [[move, label or move]])[-HISTORY_LIMIT:]
-    s["state"] = cube.apply(s["state"], [move])
-    return frames, "手で回したので解き方を消しました" if cleared else ""
-
-
-def do_solve(s):
-    """解法を計算して手順を返す。無料版の回数制限もここで確認する。"""
+# ---------------------------------------------------------------- 解法計算
+def do_solve(s, state):
+    """状態文字列を受け取り (正規化後の状態, 手順) を返す。無料版の回数制限もここで確認する。"""
+    if not isinstance(state, str) or len(state) != 54 or any(c not in cube.FACES for c in state):
+        raise UserError("不正なリクエストです")
     today = date.today().isoformat()
     day, used = s.get("solve_count", [today, 0])
     used = used if day == today else 0
     if FREEMIUM and not s["is_premium"] and used >= FREE_SOLVES_PER_DAY:
         raise UserError(f"無料版の解法計算は1日{FREE_SOLVES_PER_DAY}回までです")
-    # スライス回転でセンターがずれている場合は、全体の向きをそろえた状態に
-    # 置き換えてから解く(見た目は同じキューブが正しい向きに回っただけ)
-    s["state"] = cube.normalize_orientation(s["state"])
+    # スライス回転でセンターがずれている場合は、全体の向きをそろえてから解く
+    state = cube.normalize_orientation(state)
+    cube.to_cubies(state)   # 実物でありえない状態はここで弾く
     with _solve_lock:
-        moves = cube.solve(s["state"], seconds=2.0)
+        moves = cube.solve(state, seconds=2.0)
     s["solve_count"] = [today, used + 1]
-    return moves
-
-
-def set_cells(s, cells):
-    if not isinstance(cells, list) or len(cells) != 54 or any(c not in render.COLORS for c in cells):
-        raise UserError(f"未入力のマスがあります。全部で54マス入力してください。")
-    centers = {f: cells[i * 9 + 4] for i, f in enumerate(cube.FACES)}
-    if len(set(centers.values())) != 6:
-        raise UserError("中央の6マスは、すべて違う色にしてください。")
-    if FREEMIUM and not s["is_premium"] and centers not in render.SCHEMES.values():
-        raise UserError("無料版の配色は世界配色と日本配色のみです")
-    face_of = {color: f for f, color in centers.items()}
-    state = "".join(face_of[c] for c in cells)
-    cube.to_cubies(state)
-    s["scheme"] = centers
-    set_state(s, state)
-
-
-def handle(s, d):
-    """1つの操作を実行し、(アニメーションの絵, メッセージ, 追加情報) を返す。"""
-    kind = d.get("type")
-    frames, message, extra = [], "", {}
-    if kind == "random":
-        set_state(s, cube.random_state())
-        message = "ランダムな状態にしました"
-    elif kind == "scramble":
-        seq = cube.random_scramble()
-        set_state(s, cube.apply(cube.SOLVED, seq))
-        message = "完成した実物をこの順に回すと同じ状態になります: " + " ".join(seq)
-    elif kind == "reset":
-        set_state(s, cube.SOLVED)
-        message = "完成状態に戻しました"
-    elif kind == "solve":
-        before = s["state"]
-        moves = do_solve(s)
-        s.update(start=s["state"], moves=moves, index=0, history=[])
-        message = f"{len(moves)}手でそろいます" if moves else "すでにそろっています"
-        if s["state"] != before:
-            message = "真ん中を回したので向きをそろえました。" + message
-    elif kind == "step":
-        if s["index"] < len(s["moves"]):
-            m = s["moves"][s["index"]]
-            frames = turn_frames(s, m)
-            s["state"] = cube.apply(s["state"], [m])
-            s["index"] += 1
-    elif kind == "step_back":
-        if s["index"] > 0:
-            m = cube.inverse([s["moves"][s["index"] - 1]])[0]
-            s["index"] -= 1
-            frames = turn_frames(s, m)
-            s["state"] = cube.apply(s["state"], [m])
-    elif kind == "rewind":
-        if s["moves"]:
-            s.update(state=s["start"], index=0)
-    elif kind == "manual":
-        m = str(d.get("move", ""))
-        if m[1:] not in ("", "'", "2") or (m[:1] not in cube.FACE_JA and m[:1] not in cube.SLICE_AXES):
-            raise UserError("不明な操作です")
-        move = slice_move(s, m[0], m[1:]) if m[0] in cube.SLICE_AXES else faces(s)[m[0]] + m[1:]
-        frames, message = manual(s, move, m)
-    elif kind == "undo":
-        if s["history"]:
-            m = cube.inverse([s["history"][-1][0]])[0]
-            frames = turn_frames(s, m)
-            s["history"] = s["history"][:-1]
-            s["state"] = cube.apply(s["state"], [m])
-    elif kind == "drag":          # ドラッグの出だし: マス上なら回転、それ以外は視点
-        x, y, dx, dy = (float(d[k]) for k in ("x", "y", "dx", "dy"))
-        hit = render.pick_sticker(x, y, tuple(s["view"]))
-        if hit:
-            extra["kind"] = "turn"
-            move = render.flick_move(hit[0], hit[1], dx, dy)
-            if move:
-                frames, message = manual(s, move, shown(s, move))
-        else:
-            extra["kind"] = "view"
-            rotate(s, dx, dy)
-    elif kind == "view":
-        rotate(s, float(d["dx"]), float(d["dy"]))
-    elif kind == "reset_view":
-        s["view"] = list(render.MAIN_VIEW)
-    elif kind == "set":
-        set_cells(s, d.get("cells"))
-        message = "入力した状態にしました"
-    elif kind == "options":
-        if d.get("speed") in render.SPEEDS:
-            s["speed"] = d["speed"]
-        if d.get("key_mode") in ("view", "fixed"):
-            s["key_mode"] = d["key_mode"]
-        if "show_guide" in d:
-            s["show_guide"] = bool(d["show_guide"])
-    elif kind != "init":
-        raise UserError("不明な操作です")
-    return frames, message, extra
-
-
-def rotate(s, dx, dy):
-    yaw, pitch = s["view"]
-    s["view"] = [(yaw + dx * 0.5) % 360, max(-80.0, min(80.0, pitch + dy * 0.5))]
+    return state, moves
 
 
 # ---------------------------------------------------------------- ルート
 @app.get("/")
 def index():
-    return render_template("index.html", colors=render.COLORS, schemes=render.SCHEMES,
-                           speeds=list(render.SPEEDS), face_ja=cube.FACE_JA, net=render.NET)
+    return render_template("index.html", speeds=list(render.SPEEDS),
+                           face_ja=cube.FACE_JA, is_premium=load()["is_premium"])
 
 
 
@@ -328,22 +143,15 @@ def manifest():
                    icons=[{"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png"},
                           {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png"}])
 
-@app.post("/api")
-def api():
+@app.post("/api/solve")
+def api_solve():
     s = load()
-    frames, message, extra, error = [], "", {}, ""
     try:
-        frames, message, extra = handle(s, request.get_json(silent=True) or {})
+        state, moves = do_solve(s, (request.get_json(silent=True) or {}).get("state"))
     except (UserError, cube.CubeError) as ex:
-        error = str(ex)
-    except (KeyError, ValueError, TypeError):
-        error = "不正なリクエストです"
+        return jsonify(error=str(ex)), 400
     s.modified = True
-    return jsonify(image=jpeg(s), frames=frames, message=message, error=error,
-                   cells=[s["scheme"][c] for c in s["state"]], index=s["index"], total=len(s["moves"]),
-                   can_undo=bool(s["history"]), speed=s["speed"], key_mode=s["key_mode"],
-                   show_guide=s["show_guide"], delay=sum(render.SPEEDS[s["speed"]][0::2]),
-                   turn=render.SPEEDS[s["speed"]][1], **extra)
+    return jsonify(state=state, moves=moves)
 
 
 def _make_video(job, state, moves, scheme, speed):
@@ -373,12 +181,26 @@ def video():
     _clean_jobs()
     if sum(j["status"] == "working" for j in _jobs.values()) >= 3:
         return jsonify(error="混み合っています。しばらくしてからお試しください"), 429
+    d = request.get_json(silent=True) or {}
+    state, moves = d.get("state"), d.get("moves") or []
+    scheme, speed = d.get("scheme"), d.get("speed")
+    if speed not in render.SPEEDS:
+        speed = "ふつう"
+    if not (isinstance(scheme, dict) and set(scheme) == set(cube.FACES)
+            and all(v in render.COLORS for v in scheme.values())
+            and len(set(scheme.values())) == 6):
+        scheme = dict(render.SCHEMES["世界配色"])
+    if not (isinstance(moves, list) and len(moves) <= 100
+            and all(m in cube.MANUAL_MOVES for m in moves)):
+        return jsonify(error="不正なリクエストです"), 400
     try:
-        if s["moves"]:
-            state, moves = s["start"], s["moves"]
+        if moves:
+            if not (isinstance(state, str) and len(state) == 54
+                    and all(c in cube.FACES for c in state)):
+                return jsonify(error="不正なリクエストです"), 400
         else:
-            moves = do_solve(s)  # 向きの正規化で state が変わることがあるので後で読む
-            state = s["state"]
+            state, moves = do_solve(s, state)   # 手順がなければ解法計算から
+            s.modified = True
     except (UserError, cube.CubeError) as ex:
         return jsonify(error=str(ex)), 400
     fd, path = tempfile.mkstemp(suffix=".mp4", prefix="cube_solve_")
@@ -386,7 +208,7 @@ def video():
     key = secrets.token_urlsafe(12)
     job = _jobs[key] = dict(path=path, status="working", message="順番を待っています…", at=time.time())
     threading.Thread(target=_make_video, daemon=True,
-                     args=(job, state, list(moves), dict(s["scheme"]), s["speed"])).start()
+                     args=(job, state, list(moves), dict(scheme), speed)).start()
     return jsonify(id=key)
 
 
