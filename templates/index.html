@@ -13,6 +13,10 @@
 <meta name="theme-color" content="#181a20">
 {% if adsense_pub_id %}<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ adsense_pub_id }}" crossorigin="anonymous"></script>{% endif %}
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+{% if ga_measurement_id %}
+<script async src="https://www.googletagmanager.com/gtag/js?id={{ ga_measurement_id }}"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','{{ ga_measurement_id }}');</script>
+{% endif %}
 </head>
 <body>
 <header><h1>{{ site_name }}</h1><nav class="nav"><a href="/guide">使い方</a><a href="/beginner">初心者ガイド</a><a href="/notation">回転記号</a><a href="/premium">プレミアム</a></nav></header>
@@ -58,8 +62,8 @@
       <label><input type="radio" name="key_mode" value="fixed"> 固定基準</label>
       <label><input type="checkbox" id="guide"> まわりにキーのガイドを表示</label>
       <button class="wide" data-act="reset_view">視点を戻す</button>
-      <p class="help">キー: u r f d l b(Shiftで逆回り)/ ← → 1手 / Space 再生<br>
-        マス上をはじく: その列を回す。何もない所をドラッグ: 視点を回す</p>
+      <p class="help">キー: u r f d l b(Shiftで逆回り)、m e s は真ん中の列・段・面 / ← → 1手 / Space 再生<br>
+        マス上をはじく: その列を回す(真ん中の列も可)。何もない所をドラッグ: 視点を回す</p>
     </fieldset>
 
     <fieldset><legend>4. 動画保存</legend>
