@@ -57,7 +57,7 @@ $('#guide').onchange = e => send({ type: 'options', show_guide: e.target.checked
 document.addEventListener('keydown', e => {
   if ($('#editor').open || e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === 'SELECT') return;
   const k = e.key.toLowerCase();
-  if (k.length === 1 && 'urfdlb'.includes(k)) act({ type: 'manual', move: k.toUpperCase() + (e.shiftKey ? "'" : '') });
+  if (k.length === 1 && 'urfdlbmes'.includes(k)) act({ type: 'manual', move: k.toUpperCase() + (e.shiftKey ? "'" : '') });
   else if (e.key === 'ArrowRight') act({ type: 'step' });
   else if (e.key === 'ArrowLeft') act({ type: 'step_back' });
   else if (e.key === ' ') play();
@@ -88,14 +88,23 @@ img.addEventListener('pointermove', e => {
     d.acc = [0, 0];
   } else if (d.kind === 'view') flushView(d);
 });
-// 視点の回転は、前の応答が返ってから、たまった分をまとめて送る
-function flushView(d) {
+// 視点の回転は、前の応答が返ってから、たまった分をまとめて送る。
+// サーバー描画が重いので送信は80ms間隔に間引く(ドラッグ終了時は残りを必ず送る)
+let lastViewAt = 0, viewTimer = null;
+function flushView(d, force = false) {
   if (d.busy || (!d.acc[0] && !d.acc[1])) return;
-  const [dx, dy] = d.acc; d.acc = [0, 0]; d.busy = true;
+  const wait = 80 - (Date.now() - lastViewAt);
+  if (wait > 0 && !force) {
+    if (!viewTimer) viewTimer = setTimeout(() => { viewTimer = null; flushView(d); }, wait);
+    return;
+  }
+  if (viewTimer) { clearTimeout(viewTimer); viewTimer = null; }
+  const [dx, dy] = d.acc; d.acc = [0, 0]; d.busy = true; lastViewAt = Date.now();
   send({ type: 'view', dx, dy }).then(() => { d.busy = false; flushView(d); });
 }
-img.addEventListener('pointerup', () => { drag = null; });
-img.addEventListener('pointercancel', () => { drag = null; });
+const endDrag = () => { if (drag && drag.kind === 'view') flushView(drag, true); drag = null; };
+img.addEventListener('pointerup', endDrag);
+img.addEventListener('pointercancel', endDrag);
 
 // ---- 色の入力 ----
 const FACES = 'URFDLB', NAMES = Object.keys(COLORS), rgb = n => `rgb(${COLORS[n]})`;
