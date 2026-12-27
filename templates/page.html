@@ -6,6 +6,16 @@
 <title>{{ title }} | {{ site_name }}</title>
 <meta name="description" content="{{ description }}">
 {% if site_url %}<link rel="canonical" href="{{ site_url }}/{{ page }}">{% endif %}
+<meta property="og:title" content="{{ title }} | {{ site_name }}">
+<meta property="og:description" content="{{ description }}">
+<meta property="og:type" content="article">
+{% if site_url %}<meta property="og:url" content="{{ site_url }}/{{ page }}">
+<meta property="og:image" content="{{ site_url }}/static/ogp.png">{% else %}
+<meta property="og:image" content="/static/ogp.png">{% endif %}
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+{% for ld in json_ld %}<script type="application/ld+json">{{ ld|safe }}</script>
+{% endfor %}
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 {% if adsense_pub_id %}<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ adsense_pub_id }}" crossorigin="anonymous"></script>{% endif %}
@@ -80,7 +90,7 @@
 <li><strong>2</strong>: 180度回す（例: R2）。向きはどちらでも同じです。</li>
 </ul>
 <p>たとえば「R U R' U'」は「右を時計回り、上を時計回り、右を反時計回り、上を反時計回り」という4手の手順です。これは最も有名な基本手順の一つで、繰り返すとパーツが少しずつ入れ替わります。</p>
-<p>このサイトの解法ビューアでは、各手に日本語の説明が表示されるので、記号を覚えていなくても大丈夫です。慣れてきたら記号で読めるようになると、他の解説記事も読みやすくなります。</p>
+<p>このサイトの<a href="/">解法ビューア</a>では、各手に日本語の説明が表示されるので、記号を覚えていなくても大丈夫です。慣れてきたら記号で読めるようになると、他の解説記事も読みやすくなります。そろえる流れは<a href="/beginner">初心者ガイド</a>もどうぞ。</p>
 
 {% elif page == "about" %}
 <p>「{{ site_name }}」は、3×3キューブの解法を計算して3D表示で再生できる無料Webツールです。</p>
