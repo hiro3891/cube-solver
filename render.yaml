@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: cube-solver
+    runtime: python
+    plan: free
+    buildCommand: "pip install -r requirements.txt && python -c 'import cube; cube.tables()'"
+    startCommand: "gunicorn app:app --workers 1 --threads 4 --timeout 120"
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.0
+      - key: SECRET_KEY
+        generateValue: true
+      - key: FREEMIUM
+        value: "1"
+      - key: SITE_URL
+        sync: false
+      - key: CONTACT_EMAIL
+        sync: false
+      - key: ADSENSE_PUB_ID
+        sync: false
+      - key: ADSENSE_SLOT_TOP
+        sync: false
+      - key: ADSENSE_SLOT_SIDE
+        sync: false
+      - key: ADSENSE_SLOT_VIDEO
+        sync: false
+      - key: AFFILIATE_URL
+        sync: false
+      - key: PREMIUM_BUY_URL
+        sync: false
+      - key: PREMIUM_KEYS
+        sync: false
