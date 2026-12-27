@@ -29,12 +29,18 @@ HOW = {
     "D": "下の段を右へ回す", "D'": "下の段を左へ回す",
     "F": "正面の面を時計回りに回す", "F'": "正面の面を反時計回りに回す",
     "B": "後ろの面を回す(上の列は左へ)", "B'": "後ろの面を回す(上の列は右へ)",
+    # スライス回転。M は L、E は D、S は F と同じ向き
+    "M": "真ん中の列を下(手前)へ回す", "M'": "真ん中の列を上(奥)へ回す",
+    "E": "真ん中の段を右へ回す", "E'": "真ん中の段を左へ回す",
+    "S": "真ん中の面を時計回りに回す", "S'": "真ん中の面を反時計回りに回す",
 }
+SLICE_JA = {"M": "真ん中の列", "E": "真ん中の段", "S": "真ん中の面"}
 
 
 def how(move):
     if move.endswith("2"):
-        return f"{cube.FACE_JA[move[0]]}の面を180度回す(2回)"
+        name = SLICE_JA.get(move[0]) or f"{cube.FACE_JA[move[0]]}の面"
+        return f"{name}を180度回す(2回)"
     return HOW[move]
 
 
@@ -83,28 +89,31 @@ def draw_cube(d, state, scheme, center, scale, view, move=None, t=0.0):
         x, y, _ = _camera(p, yaw, pitch)
         return cx + x * scale, cy - y * scale
 
-    axis = cube.NORMALS[move[0]] if move else None
+    axis = (cube.NORMALS.get(move[0]) or cube.SLICE_AXES[move[0]]) if move else None
     ang = turn_angle(move) * t if move else 0.0
 
-    # 回っている層とそれ以外の2つの箱に分け、奥の箱から描く
+    # 箱に分けて奥から描く。各グループは
+    # (含む層の軸座標の集合, 回るか, 軸方向の範囲(下限, 上限), 奥行き判定用の中心)
+    # 面の手: 回る層(軸座標1)+残り全部。スライス: 中央層(0)+両側の層の3分割。
     if move and t > 0:
         k = next(i for i in range(3) if axis[i])
         sign = axis[k]
-        groups = [True, False]  # True = 回る層
-        layer_near = _camera(axis, yaw, pitch)[2] > 0
-        groups.sort(key=lambda g: g == layer_near)
+        if move[0] in cube.SLICE_AXES:
+            groups = [({v}, v == 0, (v - 0.5, v + 0.5), v) for v in (-1, 0, 1)]
+        else:
+            groups = [({1}, True, (0.5, 1.5), 1), ({0, -1}, False, (-1.5, 0.5), -0.5)]
+        depth = _camera(axis, yaw, pitch)[2]
+        groups.sort(key=lambda g: depth * g[3])
     else:
-        groups = [None]
+        groups = [(None, False, None, 0)]
 
-    for g in groups:
+    for layers, rotating, span, _center in groups:
         lo, hi = [-1.5] * 3, [1.5] * 3
-        if g is not None:
-            if (sign > 0) == g:
-                lo[k] = 0.5 if g else -0.5
-            else:
-                hi[k] = -0.5 if g else 0.5
+        if span is not None:
+            a, b = sorted(sign * v for v in span)  # 軸座標 -> 実際の座標成分
+            lo[k], hi[k] = a, b
 
-        def tf(p, rotate=(g is True)):
+        def tf(p, rotate=rotating):
             return _rot_axis(p, axis, ang) if rotate else p
 
         # 黒い本体
@@ -123,7 +132,7 @@ def draw_cube(d, state, scheme, center, scale, view, move=None, t=0.0):
                 d.polygon(pts, fill=(12, 12, 14))
         # ステッカー
         for idx, (pos, nor) in enumerate(cube.STICKERS):
-            if g is not None and (sum(a * b for a, b in zip(pos, axis)) == 1) != g:
+            if layers is not None and sum(a * b for a, b in zip(pos, axis)) not in layers:
                 continue
             facing = _camera(tf(nor), yaw, pitch)[2]
             if facing <= 1e-6:
@@ -147,14 +156,18 @@ def draw_cube(d, state, scheme, center, scale, view, move=None, t=0.0):
 def draw_arrow(d, center, scale, view, move, width):
     """回す面の上に、回転方向の矢印を描く。"""
     yaw, pitch = view
-    n = cube.NORMALS[move[0]]
+    n = cube.NORMALS.get(move[0]) or cube.SLICE_AXES[move[0]]
     a = (0, 1, 0) if not n[1] else (0, 0, 1)
     b = (n[1] * a[2] - n[2] * a[1], n[2] * a[0] - n[0] * a[2], n[0] * a[1] - n[1] * a[0])
     sweep = turn_angle(move) if move.endswith("2") else turn_angle(move) * 2.4
     sweep = math.copysign(min(abs(sweep), math.radians(250)), sweep)
     # 隠れている面の矢印は、キューブの外に離して描く
+    # スライスは中央面の周りに、キューブを囲む大きな矢印を描く
     hidden = _camera(n, yaw, pitch)[2] <= 0
-    dist, radius = (2.35, 0.75) if hidden else (1.75, 1.05)
+    if move[0] in cube.SLICE_AXES:
+        dist, radius = 0, 2.0
+    else:
+        dist, radius = (2.35, 0.75) if hidden else (1.75, 1.05)
     pts = []
     for i in range(31):
         th = math.radians(90) - sweep / 2 + sweep * i / 30
@@ -221,23 +234,34 @@ def pick_sticker(x, y, view):
     return None
 
 
+# 軸の番号 -> その軸のスライスの文字(中央層の手)
+_SLICE_OF_AXIS = {0: "M", 1: "E", 2: "S"}
+
+
 def flick_move(idx, view, dx, dy):
-    """ステッカーを (dx, dy) 方向にはじいたときの手。中央の列なら None。"""
+    """ステッカーを (dx, dy) 方向にはじいたときの手。中央の列はスライス回転。"""
     pos, nor = cube.STICKERS[idx]
     best, score = None, 0.0
     for a in range(3):
         if nor[a]:
             continue
         layer = pos[a]
-        n = tuple((layer or 1) if i == a else 0 for i in range(3))
+        if layer:
+            n = tuple(layer if i == a else 0 for i in range(3))
+            letter = next(f for f, m in cube.NORMALS.items() if m == n)
+        else:
+            # スライスの軸ベクトル(M=左向き等)。"" はその軸から見て時計回りで、
+            # 面の手と同じ score の符号判定がそのまま使える
+            letter = _SLICE_OF_AXIS[a]
+            n = cube.SLICE_AXES[letter]
         p = [pos[i] + 0.5 * nor[i] for i in range(3)]
-        # 面 n を時計回りに回すとき、点 p が動く向き
+        # 軸 n を時計回りに回すとき、点 p が動く向き
         vel = (-(n[1] * p[2] - n[2] * p[1]), -(n[2] * p[0] - n[0] * p[2]), -(n[0] * p[1] - n[1] * p[0]))
         q = _camera(vel, *view)
         s = (dx * q[0] - dy * q[1]) / (math.hypot(q[0], q[1]) or 1)
         if abs(s) > abs(score):
             score = s
-            best = next(f for f, m in cube.NORMALS.items() if m == n) if layer else None
+            best = letter
     return best and best + ("" if score > 0 else "'")
 
 

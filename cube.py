@@ -48,6 +48,27 @@ for _f in FACES:
     _p2 = [_p[i] for i in _p]
     PERMS[_f], PERMS[_f + "2"], PERMS[_f + "'"] = _p, _p2, [_p2[i] for i in _p]
 
+# スライス回転(中央の層)。標準規約: M は L、E は D、S は F と同じ向き。
+# 値は「その手を時計回りと見る軸ベクトル」で、中央層(軸座標0)だけを回す。
+SLICE_AXES = {"M": NORMALS["L"], "E": NORMALS["D"], "S": NORMALS["F"]}
+SLICE_MOVES = [f + s for f in SLICE_AXES for s in ("", "2", "'")]
+MANUAL_MOVES = MOVES + SLICE_MOVES  # 手動操作で使える手(解法の探索は MOVES のみ)
+
+
+def _slice_perm(letter):
+    n = SLICE_AXES[letter]
+    perm = list(range(54))
+    for i, (p, nn) in enumerate(STICKERS):
+        if sum(a * b for a, b in zip(p, n)) == 0:
+            perm[_INDEX[(_quarter(p, n), _quarter(nn, n))]] = i
+    return perm
+
+
+for _f in SLICE_AXES:
+    _p = _slice_perm(_f)
+    _p2 = [_p[i] for i in _p]
+    PERMS[_f], PERMS[_f + "2"], PERMS[_f + "'"] = _p, _p2, [_p2[i] for i in _p]
+
 
 def apply(state, moves):
     if isinstance(moves, str):
@@ -59,6 +80,44 @@ def apply(state, moves):
 
 def inverse(moves):
     return [m[0] + {"": "'", "'": "", "2": "2"}[m[1:]] for m in reversed(moves)]
+
+
+def _rotation_perms():
+    """キューブ全体の回転24通りの置換。new[i] = old[perm[i]]。"""
+    perms = []
+    for axes in permutations(range(3)):
+        # 軸の入れ替えの偶奇(行列式の符号の一部)
+        parity = sum(axes[i] > axes[j] for i in range(3) for j in range(i + 1, 3)) % 2
+        for signs in ((sx, sy, sz) for sx in (1, -1) for sy in (1, -1) for sz in (1, -1)):
+            if (1 if parity == 0 else -1) * signs[0] * signs[1] * signs[2] != 1:
+                continue  # 行列式 -1 は鏡像なので除く
+            def rot(v):
+                return tuple(signs[i] * v[axes[i]] for i in range(3))
+            perm = list(range(54))
+            for i, (p, nn) in enumerate(STICKERS):
+                perm[_INDEX[(rot(p), rot(nn))]] = i
+            perms.append(perm)
+    return perms
+
+
+_ROTATIONS = _rotation_perms()
+_CENTERS = [i * 9 + 4 for i in range(6)]
+
+
+def normalize_orientation(state):
+    """センターが正位置に来るよう全体の向きをそろえた状態を返す。
+
+    スライス回転でセンターが移動した状態は、そのままでは解法計算
+    (to_cubies)ができない。全体回転24通りからセンターが
+    U R F D L B の位置に来るものを選ぶ。既に正位置ならそのまま。
+    """
+    if all(state[_CENTERS[i]] == FACES[i] for i in range(6)):
+        return state
+    for perm in _ROTATIONS:
+        rotated = "".join(state[i] for i in perm)
+        if all(rotated[_CENTERS[i]] == FACES[i] for i in range(6)):
+            return rotated
+    raise CubeError("センターの色の並びが実物ではありえない配置です。入力を確認してください。")
 
 
 # ---------------------------------------------------------------- パーツ表現
@@ -239,7 +298,12 @@ _PERM4 = {p: i for i, p in enumerate(permutations(range(4)))}
 
 
 def solve(state, seconds=3.0, progress=None):
-    """state を完成させる手順(手のリスト)を返す。seconds の間、短い手順を探し続ける。"""
+    """state を完成させる手順(手のリスト)を返す。seconds の間、短い手順を探し続ける。
+
+    スライス回転でセンターがずれた状態は、まず全体の向きを正規化してから
+    解く。返る手順は正規化後の向きが基準(完成状態は SOLVED)。
+    """
+    state = normalize_orientation(state)
     cp, co, ep, eo = to_cubies(state)
     if state == SOLVED:
         return []

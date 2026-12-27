@@ -31,7 +31,8 @@ HISTORY_LIMIT = 200                                        # Cookie の容量(�
 # ---------------------------------------------------------------- 収益化設定(環境変数)
 SITE_NAME = os.environ.get("SITE_NAME", "3Dキューブパズル解法ビューア")
 SITE_URL = os.environ.get("SITE_URL", "").rstrip("/")          # 例 https://cube-solver.onrender.com
-ADSENSE_PUB_ID = os.environ.get("ADSENSE_PUB_ID", "")          # 例 ca-pub-1234567890123456
+ADSENSE_PUB_ID = os.environ.get("ADSENSE_PUB_ID", "")
+GA_MEASUREMENT_ID = os.environ.get("GA_MEASUREMENT_ID", "")          # 例 G-XXXXXXXXXX          # 例 ca-pub-1234567890123456
 ADSENSE_SLOT_TOP = os.environ.get("ADSENSE_SLOT_TOP", "")
 ADSENSE_SLOT_SIDE = os.environ.get("ADSENSE_SLOT_SIDE", "")
 ADSENSE_SLOT_VIDEO = os.environ.get("ADSENSE_SLOT_VIDEO", "")
@@ -44,7 +45,7 @@ OPERATOR_NAME = os.environ.get("OPERATOR_NAME", "gdgsks")
 
 @app.context_processor
 def inject_site():
-    return dict(site_name=SITE_NAME, site_url=SITE_URL, adsense_pub_id=ADSENSE_PUB_ID,
+    return dict(site_name=SITE_NAME, site_url=SITE_URL, adsense_pub_id=ADSENSE_PUB_ID, ga_measurement_id=GA_MEASUREMENT_ID,
                 slot_top=ADSENSE_SLOT_TOP, slot_side=ADSENSE_SLOT_SIDE, slot_video=ADSENSE_SLOT_VIDEO,
                 affiliate_url=AFFILIATE_URL, affiliate_label=AFFILIATE_LABEL,
                 premium_buy_url=PREMIUM_BUY_URL, contact_email=CONTACT_EMAIL,
@@ -79,11 +80,34 @@ def faces(s):
     return {f: f for f in cube.FACES}
 
 
+# 固定の面 -> その面と同じ向きのスライス(向きが逆の面は反転フラグ付き)
+_SLICE_OF_FACE = {"L": ("M", False), "R": ("M", True),
+                  "D": ("E", False), "U": ("E", True),
+                  "F": ("S", False), "B": ("S", True)}
+# 画面上のスライスキー -> 基準にする画面の面(M は左、E は下、S は正面と同じ向き)
+_SLICE_BASE = {"M": "L", "E": "D", "S": "F"}
+
+
+def _flip_suffix(suffix):
+    return {"": "'", "'": "", "2": "2"}[suffix]
+
+
+def slice_move(s, letter, suffix):
+    """画面基準のスライスキー(m/e/s)を、固定の面基準の手に直す。"""
+    base, flip = _SLICE_OF_FACE[faces(s)[_SLICE_BASE[letter]]]
+    return base + (_flip_suffix(suffix) if flip else suffix)
+
+
 def shown(s, move):
+    if move[0] in cube.SLICE_AXES:
+        for letter in _SLICE_BASE:
+            for suffix in ("", "'", "2"):
+                if slice_move(s, letter, suffix) == move:
+                    return letter + suffix
     return next(k for k, v in faces(s).items() if v == move[0]) + move[1:]
 
 
-def png(s, move=None, t=0.0):
+def jpeg(s, move=None, t=0.0):
     moves, index = s["moves"], s["index"]
     if move is None and index < len(moves):
         move = moves[index]
@@ -102,12 +126,12 @@ def png(s, move=None, t=0.0):
                             note=note, moves=moves, index=index, view=tuple(s["view"]),
                             size=SIZE, ss=1, guide=guide)
     buf = io.BytesIO()
-    img.save(buf, "PNG", compress_level=3)
+    img.quantize(colors=256).save(buf, "PNG", optimize=True)
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
 def turn_frames(s, move):
-    return [png(s, move, render.ease(i / (ANIM_FRAMES + 1))) for i in range(1, ANIM_FRAMES + 1)]
+    return [jpeg(s, move, render.ease(i / (ANIM_FRAMES + 1))) for i in range(1, ANIM_FRAMES + 1)]
 
 
 # ---------------------------------------------------------------- 操作
@@ -116,7 +140,7 @@ def set_state(s, state):
 
 
 def manual(s, move, label=None):
-    if move not in cube.MOVES:
+    if move not in cube.MANUAL_MOVES:
         raise UserError("不明な操作です")
     cleared = bool(s["moves"])
     s.update(moves=[], index=0)
@@ -133,6 +157,9 @@ def do_solve(s):
     used = used if day == today else 0
     if FREEMIUM and not s["is_premium"] and used >= FREE_SOLVES_PER_DAY:
         raise UserError(f"無料版の解法計算は1日{FREE_SOLVES_PER_DAY}回までです")
+    # スライス回転でセンターがずれている場合は、全体の向きをそろえた状態に
+    # 置き換えてから解く(見た目は同じキューブが正しい向きに回っただけ)
+    s["state"] = cube.normalize_orientation(s["state"])
     with _solve_lock:
         moves = cube.solve(s["state"], seconds=2.0)
     s["solve_count"] = [today, used + 1]
@@ -169,9 +196,12 @@ def handle(s, d):
         set_state(s, cube.SOLVED)
         message = "完成状態に戻しました"
     elif kind == "solve":
+        before = s["state"]
         moves = do_solve(s)
         s.update(start=s["state"], moves=moves, index=0, history=[])
         message = f"{len(moves)}手でそろいます" if moves else "すでにそろっています"
+        if s["state"] != before:
+            message = "真ん中を回したので向きをそろえました。" + message
     elif kind == "step":
         if s["index"] < len(s["moves"]):
             m = s["moves"][s["index"]]
@@ -189,9 +219,10 @@ def handle(s, d):
             s.update(state=s["start"], index=0)
     elif kind == "manual":
         m = str(d.get("move", ""))
-        if m[:1] not in cube.FACE_JA or m[1:] not in ("", "'", "2"):
+        if m[1:] not in ("", "'", "2") or (m[:1] not in cube.FACE_JA and m[:1] not in cube.SLICE_AXES):
             raise UserError("不明な操作です")
-        frames, message = manual(s, faces(s)[m[0]] + m[1:], m)
+        move = slice_move(s, m[0], m[1:]) if m[0] in cube.SLICE_AXES else faces(s)[m[0]] + m[1:]
+        frames, message = manual(s, move, m)
     elif kind == "undo":
         if s["history"]:
             m = cube.inverse([s["history"][-1][0]])[0]
@@ -206,8 +237,6 @@ def handle(s, d):
             move = render.flick_move(hit[0], hit[1], dx, dy)
             if move:
                 frames, message = manual(s, move, shown(s, move))
-            else:
-                message = "中央の列は回せません。端の列をはじいてください"
         else:
             extra["kind"] = "view"
             rotate(s, dx, dy)
@@ -310,7 +339,7 @@ def api():
     except (KeyError, ValueError, TypeError):
         error = "不正なリクエストです"
     s.modified = True
-    return jsonify(image=png(s), frames=frames, message=message, error=error,
+    return jsonify(image=jpeg(s), frames=frames, message=message, error=error,
                    cells=[s["scheme"][c] for c in s["state"]], index=s["index"], total=len(s["moves"]),
                    can_undo=bool(s["history"]), speed=s["speed"], key_mode=s["key_mode"],
                    show_guide=s["show_guide"], delay=sum(render.SPEEDS[s["speed"]][0::2]),
@@ -348,7 +377,8 @@ def video():
         if s["moves"]:
             state, moves = s["start"], s["moves"]
         else:
-            state, moves = s["state"], do_solve(s)
+            moves = do_solve(s)  # 向きの正規化で state が変わることがあるので後で読む
+            state = s["state"]
     except (UserError, cube.CubeError) as ex:
         return jsonify(error=str(ex)), 400
     fd, path = tempfile.mkstemp(suffix=".mp4", prefix="cube_solve_")
