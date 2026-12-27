@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ site_name }} | 手元のキューブを入力して解き方を計算</title>
+<meta name="description" content="手元の3x3キューブの色を入力すると、そろえる手順を計算して1手ずつ3D表示で再生できる無料ツール。登録不要。初心者向け解説付き。">
+{% if site_url %}<link rel="canonical" href="{{ site_url }}/">
+<meta property="og:title" content="{{ site_name }}">
+<meta property="og:description" content="手元のキューブを入力して解き方を計算・再生できる無料ツール">
+<meta property="og:type" content="website"><meta property="og:url" content="{{ site_url }}/">{% endif %}
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#181a20">
+{% if adsense_pub_id %}<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ adsense_pub_id }}" crossorigin="anonymous"></script>{% endif %}
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header><h1>{{ site_name }}</h1><nav class="nav"><a href="/guide">使い方</a><a href="/beginner">初心者ガイド</a><a href="/notation">回転記号</a><a href="/premium">プレミアム</a></nav></header>
+{% if adsense_pub_id and slot_top %}<ins class="adsbygoogle" style="display:block" data-ad-client="{{ adsense_pub_id }}" data-ad-slot="{{ slot_top }}" data-ad-format="auto" data-full-width-responsive="true"></ins><script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>{% else %}<div class="ad">広告枠</div>{% endif %}
+
+<main>
+  <div class="stage">
+    <img id="cube" alt="キューブの表示" draggable="false">
+    <p id="status" role="status">読み込み中…</p>
+  </div>
+
+  <aside>
+    <fieldset><legend>1. 最初の状態</legend>
+      <div class="grid two">
+        <button class="green" data-act="random">ランダム</button>
+        <button class="green" data-act="scramble">崩し手順付き</button>
+        <button class="blue" id="openEditor">手元のキューブ入力</button>
+        <button class="red" data-act="reset">完成状態に戻す</button>
+      </div>
+    </fieldset>
+
+    <fieldset><legend>2. 解く</legend>
+      <button class="orange wide" data-act="solve">解き方を計算</button>
+      <div class="grid three">
+        <button id="prev" data-act="step_back">◀ 1手戻る</button>
+        <button id="play">▶ 再生</button>
+        <button id="next" data-act="step">1手進む ▶</button>
+      </div>
+      <div class="grid two">
+        <button id="rewind" data-act="rewind">⏮ 最初から</button>
+        <label>速さ <select id="speed">{% for s in speeds %}<option>{{ s }}</option>{% endfor %}</select></label>
+      </div>
+    </fieldset>
+
+    <fieldset><legend>3. 手動で回す</legend>
+      <div class="grid three">
+        {% for f in "URFDLB" %}{% for suffix in ["", "'", "2"] %}
+        <button data-move="{{ f }}{{ suffix }}">{{ f }}{{ suffix }}{% if not suffix %} {{ face_ja[f] }}{% endif %}</button>
+        {% endfor %}{% endfor %}
+      </div>
+      <button id="undo" class="wide" data-act="undo">手動操作を1つ戻す</button>
+      <label><input type="radio" name="key_mode" value="view"> 見えている向き基準</label>
+      <label><input type="radio" name="key_mode" value="fixed"> 固定基準</label>
+      <label><input type="checkbox" id="guide"> まわりにキーのガイドを表示</label>
+      <button class="wide" data-act="reset_view">視点を戻す</button>
+      <p class="help">キー: u r f d l b(Shiftで逆回り)/ ← → 1手 / Space 再生<br>
+        マス上をはじく: その列を回す。何もない所をドラッグ: 視点を回す</p>
+    </fieldset>
+
+    <fieldset><legend>4. 動画保存</legend>
+      <button class="blue wide" id="video">MP4保存</button>
+      <p id="videoStatus" class="help"></p>
+      <a id="videoLink" hidden>動画をダウンロード</a>
+      {% if adsense_pub_id and slot_video %}<ins class="adsbygoogle" style="display:block" data-ad-client="{{ adsense_pub_id }}" data-ad-slot="{{ slot_video }}" data-ad-format="auto" data-full-width-responsive="true"></ins><script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>{% else %}<div class="ad">広告枠</div>{% endif %}
+    </fieldset>
+
+    {% if adsense_pub_id and slot_side %}<ins class="adsbygoogle" style="display:block" data-ad-client="{{ adsense_pub_id }}" data-ad-slot="{{ slot_side }}" data-ad-format="auto" data-full-width-responsive="true"></ins><script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>{% else %}<div class="ad">広告枠</div>{% endif %}
+  </aside>
+</main>
+{% if affiliate_url %}<aside class="affiliate"><p>PR</p><a href="{{ affiliate_url }}" rel="sponsored nofollow noopener" target="_blank">{{ affiliate_label }}</a></aside>{% endif %}
+<p class="share">シェア:
+<a href="https://twitter.com/intent/tweet?text={{ site_name|urlencode }}{% if site_url %}&url={{ site_url|urlencode }}{% endif %}" target="_blank" rel="noopener">X</a> /
+<a href="https://social-plugins.line.me/lineit/share{% if site_url %}?url={{ site_url|urlencode }}{% endif %}" target="_blank" rel="noopener">LINE</a></p>
+<footer class="footer">
+<a href="/guide">使い方</a> / <a href="/beginner">初心者ガイド</a> / <a href="/notation">回転記号</a> /
+<a href="/premium">プレミアム</a> / <a href="/about">運営者情報</a> / <a href="/privacy">プライバシーポリシー</a> / <a href="/contact">お問い合わせ</a>
+<p>© {{ operator_name }}</p></footer>
+<script>if("serviceWorker" in navigator){navigator.serviceWorker.register("/static/sw.js");}</script>
+
+
+<dialog id="editor">
+  <p>色を選んで展開図のマスをクリックします。中央(太枠)は持ち方の色です。<br>
+     上の面は正面を下側に、下の面は正面を上側にして見ます。横の面は上の面を上にしたまま見ます。</p>
+  <div id="palette"></div>
+  <div id="net"></div>
+  <p id="editError" class="error"></p>
+  <div class="grid three">
+    <button data-preset="世界配色">世界配色</button>
+    <button data-preset="日本配色">日本配色</button>
+    <button id="clearNet">全部消す</button>
+  </div>
+  <div class="grid two">
+    <button id="closeNet">キャンセル</button>
+    <button id="okNet" class="green">決定</button>
+  </div>
+</dialog>
+
+<script>
+const COLORS = {{ colors | tojson }}, SCHEMES = {{ schemes | tojson }}, NET = {{ net | tojson }};
+</script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

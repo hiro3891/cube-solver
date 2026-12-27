@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} | {{ site_name }}</title>
+<meta name="description" content="{{ description }}">
+{% if site_url %}<link rel="canonical" href="{{ site_url }}/{{ page }}">{% endif %}
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+{% if adsense_pub_id %}<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ adsense_pub_id }}" crossorigin="anonymous"></script>{% endif %}
+</head>
+<body>
+<header><h1><a href="/" style="color:inherit;text-decoration:none">{{ site_name }}</a></h1>
+<nav class="nav">
+<a href="/">解法ビューア</a><a href="/guide">使い方</a><a href="/beginner">初心者ガイド</a><a href="/notation">回転記号</a><a href="/premium">プレミアム</a>
+</nav></header>
+<main class="article">
+<h2>{{ title }}</h2>
+
+{% if page == "guide" %}
+<p>このサイトは、手元の3×3キューブの状態を入力すると、そろえるための手順を計算して1手ずつ3D表示で再生できる無料ツールです。登録は不要です。</p>
+<h3>1. 最初の状態を作る</h3>
+<p>「ランダム」で練習用の崩れた状態を作るか、「手元のキューブ入力」で実物のキューブの色を展開図に写してください。中央のマスは持ち方の色を表します。上の面は正面を下側に、下の面は正面を上側にして見ると写し間違いが減ります。</p>
+<h3>2. 解き方を計算する</h3>
+<p>「解き方を計算」を押すと、二段階アルゴリズムで手順を求めます。計算には数秒かかることがあります。入力に矛盾がある場合（色の数が合わない、あり得ない配置など）はエラーが表示されるので、写し間違いがないか確認してください。</p>
+<h3>3. 1手ずつ進める</h3>
+<p>「1手進む」「再生」で手順を進められます。各手には「右の列を上へ回す」のような日本語の説明が付くので、記号が読めなくても実物のキューブを同じように回せます。キーボードの←→でも進めます。</p>
+<h3>4. 動画に保存する</h3>
+<p>解法の再生をMP4動画として保存できます。自分の解法をSNSに投稿したり、後で見返したりするのに使えます（プレミアム版の機能です）。</p>
+<h3>うまくいかないとき</h3>
+<ul>
+<li>色の写し間違いが一番多い原因です。特に裏側の面を確認してください。</li>
+<li>キューブを分解して組み直した場合、物理的に解けない配置になっていることがあります。</li>
+<li>配色が世界配色・日本配色と違うキューブは、プレミアム版で自由配色が使えます。</li>
+</ul>
+
+{% elif page == "beginner" %}
+<p>3×3キューブは、やみくもに回してもそろいません。世界中の愛好者が使う方法は「層ごとにそろえる」考え方です。ここでは全体像を説明します。具体的な手順は<a href="/">解法ビューア</a>に計算させるのが近道です。</p>
+<h3>まず知っておくこと</h3>
+<ul>
+<li>中央のマス（センター）は互いの位置関係が変わりません。どの面が何色かはセンターで決まります。</li>
+<li>辺の真ん中にある2色のパーツをエッジ、角の3色のパーツをコーナーと呼びます。パーツ単位で移動します。</li>
+<li>1手は「ある面を90度回す」ことです。記号の読み方は<a href="/notation">回転記号のページ</a>へ。</li>
+</ul>
+<h3>そろえる順番の考え方</h3>
+<ol>
+<li><strong>下段の十字</strong>: 底面の色のエッジを4つ集め、側面のセンターとも色を合わせます。</li>
+<li><strong>下段のコーナー</strong>: 角のパーツを入れて1層目を完成させます。</li>
+<li><strong>中段のエッジ</strong>: 2層目の辺をそろえます。ここまでで下2層が完成します。</li>
+<li><strong>上面の十字と向き</strong>: 上面の色をそろえます（位置はまだ気にしません）。</li>
+<li><strong>上面の位置合わせ</strong>: 最後にパーツの位置を入れ替えて完成です。</li>
+</ol>
+<h3>つまずきやすいポイント</h3>
+<ul>
+<li>そろえた部分を崩さずに目的のパーツだけ動かす「手順（アルゴリズム）」を覚えるのが核心です。最初は2〜3個の手順からで大丈夫です。</li>
+<li>持ち方（どの色を上にするか）を途中で変えると混乱します。最初に決めた向きを守りましょう。</li>
+<li>回しにくいキューブは練習の妨げになります。回転の軽い競技用キューブだと上達が早くなります。</li>
+</ul>
+<p>まずは<a href="/">解法ビューア</a>で自分のキューブの解法を見て、手順の流れを体感してみてください。</p>
+
+{% elif page == "notation" %}
+<p>キューブの手順は、面を表す文字で書きます。正面を向いた状態で、次の6面を使います。</p>
+<ul>
+<li><strong>U</strong>（Up）: 上の面を時計回りに90度</li>
+<li><strong>D</strong>（Down）: 下の面を時計回りに90度（下から見て時計回り）</li>
+<li><strong>R</strong>（Right）: 右の面を時計回りに90度</li>
+<li><strong>L</strong>（Left）: 左の面を時計回りに90度</li>
+<li><strong>F</strong>（Front）: 正面を時計回りに90度</li>
+<li><strong>B</strong>（Back）: 裏面を時計回りに90度（裏から見て時計回り）</li>
+</ul>
+<h3>記号の後ろに付くもの</h3>
+<ul>
+<li>何も付かない: 時計回りに90度（例: R）</li>
+<li><strong>'</strong>（プライム）: 反時計回りに90度（例: R'）</li>
+<li><strong>2</strong>: 180度回す（例: R2）。向きはどちらでも同じです。</li>
+</ul>
+<p>たとえば「R U R' U'」は「右を時計回り、上を時計回り、右を反時計回り、上を反時計回り」という4手の手順です。これは最も有名な基本手順の一つで、繰り返すとパーツが少しずつ入れ替わります。</p>
+<p>このサイトの解法ビューアでは、各手に日本語の説明が表示されるので、記号を覚えていなくても大丈夫です。慣れてきたら記号で読めるようになると、他の解説記事も読みやすくなります。</p>
+
+{% elif page == "about" %}
+<p>「{{ site_name }}」は、3×3キューブの解法を計算して3D表示で再生できる無料Webツールです。</p>
+<ul>
+<li>運営者: {{ operator_name }}</li>
+<li>目的: キューブをそろえたい人が、手元のキューブの状態から解法をすぐ確認できるようにすること</li>
+<li>料金: 基本機能は無料です。一部機能は<a href="/premium">プレミアム版</a>で提供します</li>
+</ul>
+<p>本サイトはキューブ玩具の製造・販売元とは関係のない個人運営サイトです。商品名は一般的な呼称として使っており、特定企業の公式サービスではありません。</p>
+
+{% elif page == "privacy" %}
+<h3>Cookieについて</h3>
+<p>本サイトは、キューブの状態や設定、無料版の利用回数を保持するためにCookie（セッションCookie）を使用します。個人を特定する情報は保存しません。ブラウザの設定でCookieを無効にすると、一部機能が使えなくなる場合があります。</p>
+<h3>広告について</h3>
+<p>本サイトは第三者配信の広告サービス（Google AdSense等）を利用する場合があります。広告配信事業者は、ユーザーの興味に応じた広告を表示するためにCookieを使用することがあります。Cookieを無効にする方法や、Googleの広告におけるCookieの取り扱いについては、Googleのポリシーをご確認ください。</p>
+<h3>アフィリエイトについて</h3>
+<p>本サイトはアフィリエイトプログラム（Amazonアソシエイト等）に参加する場合があります。リンク先で商品を購入されると、運営者に紹介料が支払われることがあります。購入価格が上がることはありません。</p>
+<h3>アクセス解析について</h3>
+<p>本サイトはサービス改善のため、アクセス解析ツールを利用する場合があります。収集される情報は匿名の統計情報であり、個人を特定するものではありません。</p>
+<h3>免責事項</h3>
+<p>本サイトの計算結果や解説の正確性には配慮していますが、利用により生じた損害について運営者は責任を負いません。外部リンク先の内容についても同様です。</p>
+<p>本ポリシーは予告なく変更される場合があります。</p>
+
+{% elif page == "contact" %}
+<p>不具合の報告、機能の要望、その他お問い合わせは下記までお願いします。</p>
+{% if contact_email %}<p>メール: <a href="mailto:{{ contact_email }}">{{ contact_email }}</a></p>
+{% else %}<p>お問い合わせ先は準備中です。</p>{% endif %}
+<p>不具合の場合は、使っている端末・ブラウザと、どの操作で起きたかを書いていただけると助かります。返信までお時間をいただく場合があります。</p>
+
+{% elif page == "premium" %}
+<p>無料版では解法計算は1日3回まで、動画保存と自由配色は使えません。プレミアム版ではこれらの制限が外れます。</p>
+<ul>
+<li>解法計算が回数無制限</li>
+<li>解法動画（MP4）の保存</li>
+<li>世界配色・日本配色以外の自由な配色入力</li>
+</ul>
+{% if request.args.get("unlocked") %}<p class="ok">プレミアム版を解除しました。このブラウザで制限なく使えます。</p>{% endif %}
+{% if request.args.get("error") %}<p class="error">キーが正しくありません。購入時のキーを確認してください。</p>{% endif %}
+{% if premium_buy_url %}<p><a class="buy" href="{{ premium_buy_url }}" rel="noopener">プレミアム版を購入する</a></p>
+<p class="help">購入後に届くライセンスキーを下に入力すると、このブラウザで解除されます。</p>{% endif %}
+<form method="post" action="/premium/unlock">
+<label>ライセンスキー <input name="key" autocomplete="off" required></label>
+<button class="green" type="submit">解除する</button>
+</form>
+<p class="help">解除状態はこのブラウザのCookieに保存されます。別の端末・ブラウザでは、同じキーで再度解除してください。キーの共有・転売は禁止です。</p>
+{% endif %}
+
+{% if affiliate_url %}
+<aside class="affiliate"><p>PR</p><a href="{{ affiliate_url }}" rel="sponsored nofollow noopener" target="_blank">{{ affiliate_label }}</a></aside>
+{% endif %}
+</main>
+<footer class="footer">
+<a href="/guide">使い方</a> / <a href="/beginner">初心者ガイド</a> / <a href="/notation">回転記号</a> /
+<a href="/premium">プレミアム</a> / <a href="/about">運営者情報</a> / <a href="/privacy">プライバシーポリシー</a> / <a href="/contact">お問い合わせ</a>
+<p>© {{ operator_name }}</p>
+</footer>
+</body>
+</html>
